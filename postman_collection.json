@@ -1,0 +1,134 @@
+{
+  "info": {
+    "name": "Incident Management System",
+    "description": "Test collection for the Intelligent Incident Management System API.\n\nWorkflow:\n1. Ingest some logs (Step 1)\n2. Trigger an incident (Step 2)  → copy incident_id from response\n3. Poll incident status (Step 3) → repeat until status = RESOLVED",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://localhost:8000", "type": "string" },
+    { "key": "incident_id", "value": "", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "0. Health Check",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/health"
+      }
+    },
+    {
+      "name": "1. Ingest Logs",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status 201', () => pm.response.to.have.status(201));",
+              "const json = pm.response.json();",
+              "pm.test('Logs ingested', () => pm.expect(json.ingested).to.be.above(0));",
+              "pm.collectionVariables.set('log_id', json.log_ids[0]);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{base_url}}/ingest_logs",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"logs\": [\n    {\n      \"service_name\": \"payment-service\",\n      \"level\": \"ERROR\",\n      \"message\": \"Database connection timeout after 30s – pool exhausted (max=20)\"\n    },\n    {\n      \"service_name\": \"payment-service\",\n      \"level\": \"ERROR\",\n      \"message\": \"Failed to process payment for order #4821: connection refused\"\n    },\n    {\n      \"service_name\": \"payment-service\",\n      \"level\": \"CRITICAL\",\n      \"message\": \"Circuit breaker OPEN – stopping all DB requests to prevent cascade failure\"\n    },\n    {\n      \"service_name\": \"payment-service\",\n      \"level\": \"WARNING\",\n      \"message\": \"High latency detected: avg response time 4200ms (threshold 500ms)\"\n    },\n    {\n      \"service_name\": \"payment-service\",\n      \"level\": \"ERROR\",\n      \"message\": \"RetryExhausted: 5 attempts failed for DB query SELECT * FROM orders WHERE status=pending\"\n    }\n  ]\n}"
+        }
+      }
+    },
+    {
+      "name": "2. Trigger Incident",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status 202', () => pm.response.to.have.status(202));",
+              "const json = pm.response.json();",
+              "pm.test('Has incident_id', () => pm.expect(json.incident_id).to.be.a('string'));",
+              "pm.collectionVariables.set('incident_id', json.incident_id);",
+              "console.log('Incident ID:', json.incident_id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{base_url}}/trigger_incident",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Payment service database connection pool exhausted\",\n  \"service_name\": \"payment-service\",\n  \"severity\": \"CRITICAL\"\n}"
+        }
+      }
+    },
+    {
+      "name": "3. Check Incident Status",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "const json = pm.response.json();",
+              "console.log('Incident status:', json.status);",
+              "pm.test('Has status field', () => pm.expect(json.status).to.be.oneOf(['OPEN','ANALYZING','RESOLVED','FAILED']));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/incident_status/{{incident_id}}"
+      }
+    },
+    {
+      "name": "4. List All Incidents",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/incidents"
+      }
+    },
+    {
+      "name": "5. Ingest Logs – Auth Service",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{base_url}}/ingest_logs",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"logs\": [\n    {\n      \"service_name\": \"auth-service\",\n      \"level\": \"WARNING\",\n      \"message\": \"JWT secret rotation failed – falling back to old key\"\n    },\n    {\n      \"service_name\": \"auth-service\",\n      \"level\": \"ERROR\",\n      \"message\": \"Redis cache miss rate at 98% – session lookups timing out\"\n    },\n    {\n      \"service_name\": \"auth-service\",\n      \"level\": \"CRITICAL\",\n      \"message\": \"Authentication failures spiking: 4200 failed logins in last 60s\"\n    }\n  ]\n}"
+        }
+      }
+    },
+    {
+      "name": "6. Trigger Incident – Auth Service",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const json = pm.response.json();",
+              "pm.collectionVariables.set('incident_id_2', json.incident_id);",
+              "console.log('Auth incident ID:', json.incident_id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{base_url}}/trigger_incident",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Auth service Redis cache failure causing login storm\",\n  \"service_name\": \"auth-service\",\n  \"severity\": \"HIGH\"\n}"
+        }
+      }
+    }
+  ]
+}

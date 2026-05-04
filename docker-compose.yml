@@ -1,0 +1,53 @@
+version: "3.9"
+
+services:
+
+  # ── PostgreSQL ──────────────────────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: incident-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: incident_db
+    ports:
+      - "5433:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ── Temporal (all-in-one dev image) ─────────────────────────────────────────
+  temporal:
+    image: temporalio/auto-setup:1.23.1
+    container_name: incident-temporal
+    environment:
+      - DB=postgresql
+      - DB_PORT=5432
+      - POSTGRES_USER=postgres
+      - POSTGRES_PWD=password
+      - POSTGRES_SEEDS=postgres
+    ports:
+      - "7233:7233"    # Temporal gRPC (used by SDK)
+      - "8088:8088"    # Temporal Web UI
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # ── Temporal Web UI (optional, for visibility) ────────────────────────────
+  temporal-ui:
+    image: temporalio/ui:2.26.2
+    container_name: incident-temporal-ui
+    environment:
+      - TEMPORAL_ADDRESS=temporal:7233
+      - TEMPORAL_CORS_ORIGINS=http://localhost:3000
+    ports:
+      - "8080:8080"
+    depends_on:
+      - temporal
+
+volumes:
+  pg_data:
