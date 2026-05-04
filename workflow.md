@@ -1,6 +1,5 @@
 # Intelligent Incident Management System — Workflow Guide
 
-> A plain-English, step-by-step explanation of how every piece of the system fits together.
 
 ---
 
